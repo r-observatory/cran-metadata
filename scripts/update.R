@@ -657,9 +657,9 @@ cat("\n=== 8b. Data Dictionary ===\n")
 counts$data_dictionary <- 0L
 tryCatch({
   dictionary <- read_dictionary(file.path(.script_dir, "..", "dictionary.csv"))
-  write_dictionary(con, dictionary)
+  changed <- write_dictionary(con, dictionary)
   counts$data_dictionary <- nrow(dictionary)
-  cat("  Wrote", nrow(dictionary), "descriptions\n")
+  cat("  ", nrow(dictionary), " descriptions, ", if (changed) "written" else "unchanged", "\n", sep = "")
 }, error = function(e) {
   cat("::warning::data_dictionary not written: ", conditionMessage(e), "\n", sep = "")
 })
