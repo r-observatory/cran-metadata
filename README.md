@@ -269,7 +269,7 @@ No dated release of this repository, and no asset of one, is deleted, except a d
 
 ## License
 
-The data comes from [CRAN](https://cran.r-project.org/). Please respect CRAN's terms of use. This repository has no license file for its code.
+The data is sourced from [CRAN](https://cran.r-project.org/), which is maintained by the R Foundation. This repository provides the pipeline infrastructure and daily snapshots. Please respect CRAN's terms of use.
 
 ## Feedback
 
