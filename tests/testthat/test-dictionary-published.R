@@ -4,14 +4,6 @@ if (!exists("read_dictionary", mode = "function")) {
 }
 .dictionary_csv <- normalizePath(file.path("..", "..", "dictionary.csv"), mustWork = FALSE)
 
-# Columns without a description until their meaning is settled, and why.
-.undescribed <- c(
-  cran_check_deadlines.archived_on =
-    "never filled here; what it should hold, and who fills it, is not settled",
-  package_news.news_text =
-    "meant as the first version section of NEWS, but the text often ends after its heading"
-)
-
 test_that("the run publishes a description of every table and column", {
   # The daily job sets this: a missing description must not cost the day.
   skip_if(nzchar(Sys.getenv("SKIP_DICTIONARY_TEST")), "SKIP_DICTIONARY_TEST is set")
@@ -21,8 +13,7 @@ test_that("the run publishes a description of every table and column", {
   rows <- read_dictionary(.dictionary_csv)
   con <- DBI::dbConnect(RSQLite::SQLite(), file.path(dir, "metadata.db"))
   withr::defer(DBI::dbDisconnect(con))
-  expect_equal(dictionary_problems(con, rows),
-               paste(names(.undescribed), "has no description"))
+  expect_equal(dictionary_problems(con, rows), character(0))
   expect_equal(DBI::dbReadTable(con, "data_dictionary"), rows)
   m <- jsonlite::fromJSON(file.path(dir, "manifest.json"), simplifyVector = FALSE)
   expect_equal(m$tables$data_dictionary, nrow(rows))
