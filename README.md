@@ -247,6 +247,10 @@ Rebuilt each run. NEWS from the GitHub mirror of CRAN, for those of the first 20
 | `version` | TEXT | Package version |
 | `news_text` | TEXT | First version section of NEWS (up to 2000 chars) |
 
+### `data_dictionary`
+
+What each table and column means.
+
 ## Update Schedule
 
 A run starts every day at 06:00 UTC and publishes a new release a few minutes later. Each run rebuilds the snapshot tables from scratch, adds a row to `check_status_history` for every package whose worst check status changed, and updates the episode tables. When a download from CRAN fails, that table keeps the rows of the previous run and the release notes give 0 for it.

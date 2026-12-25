@@ -1,13 +1,14 @@
 # Runs scripts/update.R offline in dir, with CRAN's readers returning the
-# frames in fx, and returns the exit status and the output lines.
+# frames in fx, and returns the exit status and the output lines. script is the
+# update.R to run, for a test that needs another repository around it.
 .update_script <- normalizePath(file.path("..", "..", "scripts", "update.R"))
 .stub_profile <- normalizePath(file.path("fixtures", "run-update", "stubs.R"))
 
-.run_update <- function(dir, fx, env = character(0)) {
+.run_update <- function(dir, fx, env = character(0), script = .update_script) {
   fx_path <- file.path(dir, "cran-fixture.rds")
   saveRDS(fx, fx_path)
   out <- withr::with_dir(dir, suppressWarnings(system2("Rscript",
-    c(shQuote(.update_script), "metadata.db"),
+    c(shQuote(script), "metadata.db"),
     env = c(paste0("R_PROFILE_USER=", .stub_profile),
             paste0("CRAN_STUB_FIXTURE=", fx_path), env),
     stdout = TRUE, stderr = TRUE)))
