@@ -1,6 +1,6 @@
 # The update workflow fails closed on a bad prior metadata.db.
-.workflow <- function() {
-  yaml::read_yaml(normalizePath(file.path("..", "..", ".github", "workflows", "update.yml")))
+.workflow <- function(file = "update.yml") {
+  yaml::read_yaml(normalizePath(file.path("..", "..", ".github", "workflows", file)))
 }
 .steps <- function(wf) wf$jobs$update$steps
 .step <- function(wf, name) {
@@ -105,4 +105,24 @@ test_that("download, validation, update and release run in that order", {
                  "Run update script", "Create release"), names)
   expect_false(anyNA(pos))
   expect_equal(pos, sort(pos))
+})
+
+test_that("a missing description fails a pull request and not the daily run", {
+  daily <- .step(.workflow(), "Run unit tests")
+  expect_equal(daily$run, "Rscript tests/testthat.R")
+  expect_equal(daily$env$SKIP_DICTIONARY_TEST, "true")
+
+  wf <- .workflow("test.yml")
+  on <- if (!is.null(wf[["on"]])) wf[["on"]] else wf[["TRUE"]]
+  expect_setequal(names(on), c("pull_request", "push"))
+  expect_equal(on$push$branches, "main")
+  expect_equal(wf$permissions, list(contents = "read"))
+  steps <- wf$jobs$test$steps
+  suite <- Filter(function(x) identical(x$run, "Rscript tests/testthat.R"), steps)
+  expect_length(suite, 1L)
+  expect_null(suite[[1]]$env)
+  # The same packages as the daily job.
+  packages <- function(steps) Filter(function(x) isTRUE(grepl("setup-r-dependencies", x$uses)),
+                                     steps)[[1]]$with$packages
+  expect_equal(packages(steps), packages(.steps(.workflow())))
 })

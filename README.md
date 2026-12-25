@@ -102,11 +102,11 @@ ORDER BY deadline;
 
 - `check_status_history` starts on 2026-03-10. Each package's first row there is the status it had when recording began, not a change. It gets a new row only when the worst status changes, and none when a package leaves CRAN.
 - `cran_check_deadlines` starts on 2026-07-19 and `cran_maintainer_bounces` on 2026-10-02. `onset_known` says whether an episode was already open then.
-- A check flavor can report `FAILURE` as well as OK, NOTE, WARNING and ERROR. `check_status_history` ranks only those four, so a package that is OK everywhere but for a `FAILURE` is stored there as `OK`; `flavor_summary` still counts the `FAILURE`.
+- A check flavor can report `FAILURE` as well as OK, NOTE, WARNING and ERROR. `check_status_history` ranks only those four, so a package that is OK everywhere but for a `FAILURE` is stored there as `OK`; `flavor_summary` counts the `FAILURE` when the row was written after it appeared.
 - Not every package has a row for every flavor.
 - `removal_reasons` has no rows, and `package_news` covers only a small part of CRAN. For why a package was archived use [cran-archive](https://github.com/r-observatory/cran-archive); for release notes use `cran-release-text.db` from [cran-code-metrics](https://github.com/r-observatory/cran-code-metrics).
 - The manifest always says `complete: false`, because of those last two tables.
-- `archived_on` is NULL in every row here, in both episode tables. When the database is merged into `observatory.db`, a deadline that ended with the package being archived gets its date, and `outcome` becomes `archived`.
+- `archived_on` is NULL in every row, in both episode tables, here and in the `observatory.db` of [r-observatory/data](https://github.com/r-observatory/data). The day a package was archived is in the table `cran_archive` of [cran-archive](https://github.com/r-observatory/cran-archive).
 
 ## Schema
 
@@ -174,11 +174,11 @@ Rebuilt each run. CRAN's additional issues, such as `donttest`, `rchk` or `M1mac
 | `deadline` | TEXT | The deadline as last seen; CRAN can move it |
 | `version` | TEXT | CRAN version when the episode opened |
 | `worst_status` | TEXT | Worst check status when the episode opened |
-| `first_seen` | TEXT | First day this pipeline saw the deadline |
+| `first_seen` | TEXT | First day this pipeline recorded the deadline |
 | `last_seen` | TEXT | Last day it was seen |
-| `resolved_on` | TEXT | Day it was gone; NULL while open |
+| `resolved_on` | TEXT | First day this pipeline recorded it as gone; NULL while open. No run recorded deadlines from 12 to 20 October 2026, so what changed on those days is dated 2026-10-21 |
 | `outcome` | TEXT | NULL while open, `met` when the package stayed on CRAN, `vanished` when it left |
-| `archived_on` | TEXT | Always NULL here; filled in `observatory.db` |
+| `archived_on` | TEXT | Always NULL, here and in `observatory.db` |
 | `onset_known` | INTEGER | 0 when the episode was open on the run that created the table, so the deadline was set on or before `first_seen`; 1 when `first_seen` is the first day it was set; NULL for episodes opened before this column existed |
 
 ### `cran_maintainer_bounces`
@@ -246,6 +246,10 @@ Rebuilt each run. NEWS from the GitHub mirror of CRAN, for those of the first 20
 | `package` | TEXT | Package name |
 | `version` | TEXT | Package version |
 | `news_text` | TEXT | First version section of NEWS (up to 2000 chars) |
+
+### `data_dictionary`
+
+What each table and column means.
 
 ## Update Schedule
 

@@ -14,6 +14,7 @@ MANIFEST_FILENAME <- "manifest.json"
 .file_arg <- sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE))
 .script_dir <- if (length(.file_arg)) dirname(normalizePath(.file_arg[1])) else "scripts"
 source(file.path(.script_dir, "helpers.R"))
+source(file.path(.script_dir, "dictionary.R"))
 
 # ---------------------------------------------------------------------------
 # CLI argument: path to the SQLite database
@@ -650,6 +651,20 @@ tryCatch({
 })
 
 # =========================================================================
+# 8b. Data Dictionary (what each table and column means, from dictionary.csv)
+# =========================================================================
+cat("\n=== 8b. Data Dictionary ===\n")
+counts$data_dictionary <- 0L
+tryCatch({
+  dictionary <- read_dictionary(file.path(.script_dir, "..", "dictionary.csv"))
+  changed <- write_dictionary(con, dictionary)
+  counts$data_dictionary <- nrow(dictionary)
+  cat("  ", nrow(dictionary), " descriptions, ", if (changed) "written" else "unchanged", "\n", sep = "")
+}, error = function(e) {
+  cat("::warning::data_dictionary not written: ", conditionMessage(e), "\n", sep = "")
+})
+
+# =========================================================================
 # 9. Release Notes
 # =========================================================================
 cat("\n=== 9. Release Notes ===\n")
@@ -688,6 +703,7 @@ notes <- paste0(
   "| cran_maintainer_bounces (new) | ", counts$bounces_new, " |\n",
   "| cran_maintainer_bounces (extended) | ", counts$bounces_extended, " |\n",
   "| cran_maintainer_bounces (closed) | ", counts$bounces_closed, " |\n",
+  "| data_dictionary | ", counts$data_dictionary, " |\n",
   "| **Database size** | ", db_size, " |\n"
 )
 
