@@ -106,7 +106,7 @@ ORDER BY deadline;
 - Not every package has a row for every flavor.
 - `removal_reasons` has no rows, and `package_news` covers only a small part of CRAN. For why a package was archived use [cran-archive](https://github.com/r-observatory/cran-archive); for release notes use `cran-release-text.db` from [cran-code-metrics](https://github.com/r-observatory/cran-code-metrics).
 - The manifest always says `complete: false`, because of those last two tables.
-- `archived_on` is NULL in every row here, in both episode tables. When the database is merged into `observatory.db`, a deadline that ended with the package being archived gets its date, and `outcome` becomes `archived`.
+- `archived_on` is NULL in every row, in both episode tables, here and in the `observatory.db` of [r-observatory/data](https://github.com/r-observatory/data). The day a package was archived is in the table `cran_archive` of [cran-archive](https://github.com/r-observatory/cran-archive). Only the site changes its own copy: a deadline that ended with the package leaving CRAN gets the `outcome` `archived` when CRAN's archive lists the package, and `archived_on` then holds the release date of its last version, not the day of archival.
 
 ## Schema
 
@@ -178,7 +178,7 @@ Rebuilt each run. CRAN's additional issues, such as `donttest`, `rchk` or `M1mac
 | `last_seen` | TEXT | Last day it was seen |
 | `resolved_on` | TEXT | Day it was gone; NULL while open |
 | `outcome` | TEXT | NULL while open, `met` when the package stayed on CRAN, `vanished` when it left |
-| `archived_on` | TEXT | Always NULL here; filled in `observatory.db` |
+| `archived_on` | TEXT | Always NULL, here and in `observatory.db` |
 | `onset_known` | INTEGER | 0 when the episode was open on the run that created the table, so the deadline was set on or before `first_seen`; 1 when `first_seen` is the first day it was set; NULL for episodes opened before this column existed |
 
 ### `cran_maintainer_bounces`
