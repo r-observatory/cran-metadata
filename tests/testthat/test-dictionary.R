@@ -50,6 +50,7 @@ test_that("read_dictionary stops on a file that would lose or garble a descripti
   expect_error(read_dictionary(.dictionary_file('"checks","n","How many."',
                                                 header = '"table_name","column_name","description"')),
                "no column unit, null_means, source")
+  expect_error(read_dictionary(.dictionary_file()), "has no rows")
   expect_error(read_dictionary(.dictionary_file(row, '"checks","status"," ","","",""')),
                "no description for checks.status")
   expect_error(read_dictionary(.dictionary_file(row, '"Checks","N","Again.","","",""')),
@@ -75,6 +76,29 @@ test_that("write_dictionary replaces the table with the rows it is given", {
   expect_equal(DBI::dbReadTable(con, "data_dictionary"), rows)
   expect_equal(DBI::dbGetQuery(con, "SELECT name FROM pragma_table_info('data_dictionary')
     WHERE pk > 0 ORDER BY pk")$name, c("table_name", "column_name"))
+})
+
+test_that("write_dictionary touches the file only when a row or the table's shape changed", {
+  path <- withr::local_tempfile(fileext = ".db")
+  con <- DBI::dbConnect(RSQLite::SQLite(), path)
+  withr::defer(DBI::dbDisconnect(con))
+  rows <- .dictionary_rows("checks", c("", "id"), "Na\u00efve.")
+  expect_true(write_dictionary(con, rows))
+  before <- tools::md5sum(path)
+  expect_false(write_dictionary(con, rows))
+  expect_equal(tools::md5sum(path), before)
+
+  rows$description[2] <- "Another text."
+  expect_true(write_dictionary(con, rows))
+  expect_equal(DBI::dbReadTable(con, "data_dictionary"), rows)
+  expect_true(write_dictionary(con, rows[1, ]))
+  expect_equal(DBI::dbReadTable(con, "data_dictionary"), rows[1, ])
+
+  # The same rows in a table without its key.
+  DBI::dbExecute(con, "DROP TABLE data_dictionary")
+  DBI::dbWriteTable(con, "data_dictionary", rows)
+  expect_true(write_dictionary(con, rows))
+  expect_false(write_dictionary(con, rows))
 })
 
 test_that("a write that fails leaves the table as it was", {
