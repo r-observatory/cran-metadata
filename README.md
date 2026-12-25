@@ -1,19 +1,22 @@
 # CRAN Metadata
 
-Daily snapshots of CRAN package metadata: check results, check details, check issues, check status history, check deadlines, maintainer bounces, authors, package enrichment (URLs, bug trackers), archival reasons, and package NEWS. All data is stored in a single SQLite database (`metadata.db`) and published as a GitHub release.
+Daily snapshots of what CRAN says about its packages: check results, check details, additional issues, check deadlines, authors, and URLs and bug trackers, read from CRAN with R's `tools` package. Three tables also keep a history that CRAN does not: changes of a package's worst check status, check deadlines, and bouncing maintainer email. Everything is in one SQLite database, `metadata.db` (about 240 MB, not compressed), published as a GitHub release every day.
+
+For CRAN's data together with the other R Observatory sources, use [r-observatory/data](https://github.com/r-observatory/data) or the site, [observe.rstats.dev](https://observe.rstats.dev).
 
 ## Data Access
 
 ### CLI
 
 ```bash
-gh release download latest --repo r-observatory/cran-metadata --pattern "metadata.db"
+gh release download --repo r-observatory/cran-metadata --pattern "metadata.db"
 ```
 
 ### R
 
 ```r
 url <- "https://github.com/r-observatory/cran-metadata/releases/latest/download/metadata.db"
+options(timeout = 600)  # R stops a download after 60 seconds otherwise
 download.file(url, "metadata.db", mode = "wb")
 
 library(RSQLite)
@@ -67,6 +70,8 @@ con.close()
 SELECT DISTINCT package FROM cran_check_results WHERE status = 'ERROR';
 ```
 
+`cran_check_results` has one row per package and check flavor, so count with `DISTINCT package`.
+
 ### Check status history over time
 
 ```sql
@@ -84,19 +89,24 @@ FROM authors
 WHERE orcid IS NOT NULL AND orcid != '';
 ```
 
-### Packages archived with a reason
+### Open check deadlines, soonest first
 
 ```sql
-SELECT package, reason FROM removal_reasons;
+SELECT package, version, deadline, worst_status
+FROM cran_check_deadlines
+WHERE resolved_on IS NULL
+ORDER BY deadline;
 ```
 
-### Latest NEWS for a package
+## What to know before you use it
 
-```sql
-SELECT package, version, news_text
-FROM package_news
-WHERE package = 'jsonlite';
-```
+- `check_status_history` starts on 2026-03-10. Each package's first row there is the status it had when recording began, not a change. It gets a new row only when the worst status changes, and none when a package leaves CRAN.
+- `cran_check_deadlines` starts on 2026-07-19 and `cran_maintainer_bounces` on 2026-10-02. `onset_known` says whether an episode was already open then.
+- A check flavor can report `FAILURE` as well as OK, NOTE, WARNING and ERROR. `check_status_history` ranks only those four, so a package that is OK everywhere but for a `FAILURE` is stored there as `OK`; `flavor_summary` still counts the `FAILURE`.
+- Not every package has a row for every flavor.
+- `removal_reasons` has no rows, and `package_news` covers only a small part of CRAN. For why a package was archived use [cran-archive](https://github.com/r-observatory/cran-archive); for release notes use `cran-release-text.db` from [cran-code-metrics](https://github.com/r-observatory/cran-code-metrics).
+- The manifest always says `complete: false`, because of those last two tables.
+- `archived_on` is NULL in every row here, in both episode tables. When the database is merged into `observatory.db`, a deadline that ended with the package being archived gets its date, and `outcome` becomes `archived`.
 
 ## Schema
 
@@ -108,7 +118,7 @@ Rebuilt each run. CRAN check results per package and flavor.
 |---|---|---|
 | `package` | TEXT | Package name (PK part 1) |
 | `flavor` | TEXT | R build flavor (PK part 2) |
-| `status` | TEXT | OK, NOTE, WARNING, or ERROR |
+| `status` | TEXT | OK, NOTE, WARNING, ERROR or, rarely, FAILURE |
 | `tinstall` | REAL | Install time (seconds) |
 | `tcheck` | REAL | Check time (seconds) |
 | `ttotal` | REAL | Total time (seconds) |
@@ -117,7 +127,7 @@ Rebuilt each run. CRAN check results per package and flavor.
 
 ### `cran_check_details`
 
-Rebuilt each run. Detailed check output per package and flavor.
+Rebuilt each run. The checks that were not OK, per package and flavor.
 
 | Column | Type | Description |
 |---|---|---|
@@ -126,11 +136,11 @@ Rebuilt each run. Detailed check output per package and flavor.
 | `flavor` | TEXT | R build flavor |
 | `check_name` | TEXT | Name of the check |
 | `status` | TEXT | Check status |
-| `output` | TEXT | Check output text |
+| `output` | TEXT | Check output without compiler calls and other build noise. Over 2,000 characters, the middle is cut out |
 
 ### `cran_check_issues`
 
-Rebuilt each run. Known check issues per package.
+Rebuilt each run. CRAN's additional issues, such as `donttest`, `rchk` or `M1mac`.
 
 | Column | Type | Description |
 |---|---|---|
@@ -148,9 +158,9 @@ Rebuilt each run. Known check issues per package.
 |---|---|---|
 | `id` | INTEGER | Primary key (autoincrement) |
 | `package` | TEXT | Package name |
-| `status` | TEXT | Worst status across all flavors |
+| `status` | TEXT | Worst status across all flavors: OK, NOTE, WARNING or ERROR |
 | `flavor_summary` | TEXT | JSON object with status counts, e.g. `{"OK":12,"NOTE":1}` |
-| `details` | TEXT | JSON array of non-OK entries with flavor, status, check_name, output, version and flags. Rows written before version and flags were recorded have neither key. On later rows a value CRAN leaves blank is an empty string |
+| `details` | TEXT | JSON array with one entry per non-OK flavor: flavor, status, the first check that was not OK (check_name, output), version and flags. Rows written before version and flags were recorded have neither key. On later rows a value CRAN leaves blank is an empty string |
 | `detected_at` | TEXT | ISO 8601 timestamp when the change was detected |
 
 ### `cran_check_deadlines`
@@ -168,7 +178,7 @@ Rebuilt each run. Known check issues per package.
 | `last_seen` | TEXT | Last day it was seen |
 | `resolved_on` | TEXT | Day it was gone; NULL while open |
 | `outcome` | TEXT | NULL while open, `met` when the package stayed on CRAN, `vanished` when it left |
-| `archived_on` | TEXT | Filled downstream |
+| `archived_on` | TEXT | Always NULL here; filled in `observatory.db` |
 | `onset_known` | INTEGER | 0 when the episode was open on the run that created the table, so the deadline was set on or before `first_seen`; 1 when `first_seen` is the first day it was set; NULL for episodes opened before this column existed |
 
 ### `cran_maintainer_bounces`
@@ -185,7 +195,7 @@ Rebuilt each run. Known check issues per package.
 | `last_seen` | TEXT | Last day it was seen |
 | `resolved_on` | TEXT | Day it was gone; NULL while open |
 | `outcome` | TEXT | NULL while open, `cleared` when the package stayed on CRAN, `vanished` when it left |
-| `archived_on` | TEXT | Filled downstream |
+| `archived_on` | TEXT | Always NULL so far, here and in `observatory.db` |
 
 ### `authors`
 
@@ -214,12 +224,12 @@ Rebuilt each run. Package URLs and bug report links.
 | Column | Type | Description |
 |---|---|---|
 | `name` | TEXT | Package name (PK) |
-| `url` | TEXT | Package URL(s) |
-| `bug_reports` | TEXT | Bug report URL |
+| `url` | TEXT | Package URL(s); an empty string when the package gives none |
+| `bug_reports` | TEXT | Bug report URL; an empty string when the package gives none |
 
 ### `removal_reasons`
 
-Rebuilt each run. Archival reasons scraped from CRAN for packages with ERROR status.
+Rebuilt each run, and empty: each run looks for an archival notice on the CRAN pages of the first 50 packages with an ERROR, and those are still on CRAN.
 
 | Column | Type | Description |
 |---|---|---|
@@ -228,7 +238,7 @@ Rebuilt each run. Archival reasons scraped from CRAN for packages with ERROR sta
 
 ### `package_news`
 
-Rebuilt each run. NEWS content from the GitHub CRAN mirror.
+Rebuilt each run. NEWS from the GitHub mirror of CRAN, for those of the first 200 packages of CRAN's list that have one there (111 rows on 2026-12-25).
 
 | Column | Type | Description |
 |---|---|---|
@@ -239,7 +249,9 @@ Rebuilt each run. NEWS content from the GitHub CRAN mirror.
 
 ## Update Schedule
 
-The database is updated daily at 06:00 UTC via GitHub Actions. Each run rebuilds the snapshot tables from scratch, appends new entries to `check_status_history` when a package's worst check status changes, and updates the episode tables. The latest database is always available from the most recent GitHub release.
+A run starts every day at 06:00 UTC and publishes a new release a few minutes later. Each run rebuilds the snapshot tables from scratch, adds a row to `check_status_history` for every package whose worst check status changed, and updates the episode tables. When a download from CRAN fails, that table keeps the rows of the previous run and the release notes give 0 for it.
+
+To see how fresh the data is, read `generated_at` in [manifest.json](https://github.com/r-observatory/cran-metadata/releases/latest/download/manifest.json), which also lists the rows per table and the size and sha256 of `metadata.db`. The dated releases stay, so an earlier day can be downloaded by its tag, `vYYYYMMDD-HHMMSS`.
 
 ## Carried state
 
@@ -249,15 +261,15 @@ A manual run with the `start_fresh` input gets past a manifest that cannot be pa
 
 ## Retention
 
-No dated release of this repository, and no asset of one, is deleted, except a draft or a deletion the owner approves for named tags. The owner approves one only when nothing is left that exists only in those tags: each table below is either extracted through them into the history asset (`r-observatory/data`, tag `history`, per its manifest) or marked abandoned by the owner.
+No dated release of this repository, and no asset of one, is deleted, except a draft or a deletion the owner approves for named tags. The owner approves one only when nothing is left that exists only in those tags: each table below is either extracted through them into the history asset (`r-observatory/data`, tag `history`, per its manifest) or marked abandoned by the owner. That release is not published yet, so for now the dated releases are the only place for the first and the last item.
 
-- Extracted into the history asset: per-flavor check status, check timings, check issues and deadline moves.
+- To be extracted into the history asset: per-flavor check status, check timings, check issues and deadline moves.
 - Carried whole by every release: `check_status_history`, `cran_check_deadlines` and `cran_maintainer_bounces`.
 - Only in the dated releases: `cran_check_details` (the day's non-OK check output), `authors` and `packages_enrichment` as CRAN edits them between package versions, `package_news`, and `removal_reasons`.
 
 ## License
 
-The data is sourced from [CRAN](https://cran.r-project.org/), which is maintained by the R Foundation. This repository provides the pipeline infrastructure and daily snapshots. Please respect CRAN's terms of use.
+The data comes from [CRAN](https://cran.r-project.org/). Please respect CRAN's terms of use. This repository has no license file for its code.
 
 ## Feedback
 
