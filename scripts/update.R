@@ -210,20 +210,16 @@ tryCatch({
     results_clean <- results_df[!is.na(results_df$Package) & !is.na(results_df$Status), ]
     cat("  Using", nrow(results_clean), "clean check result rows for history\n")
 
-    status_levels <- c("OK" = 0L, "NOTE" = 1L, "WARNING" = 2L, "ERROR" = 3L)
+    # From good to bad. FAILURE is a check that stopped without a result.
+    status_levels <- c("OK", "NOTE", "WARNING", "FAILURE", "ERROR")
 
     pkg_list <- unique(results_clean$Package)
     n_pkgs <- length(pkg_list)
 
     # Vectorised worst-status computation using split
     pkg_factor <- factor(results_clean$Package, levels = pkg_list)
-    severity_vec <- ifelse(results_clean$Status %in% names(status_levels),
-                           status_levels[results_clean$Status], -1L)
-
-    worst_sev <- tapply(severity_vec, pkg_factor, max)
-    worst_sev <- pmax(worst_sev, 0L)
-    sev_to_status <- c("OK", "NOTE", "WARNING", "ERROR")
-    worst_status <- sev_to_status[worst_sev + 1L]
+    severity_vec <- match(as.character(results_clean$Status), status_levels, nomatch = 1L)
+    worst_status <- status_levels[tapply(severity_vec, pkg_factor, max)]
     worst_status_map <- setNames(worst_status, pkg_list)
 
     # Flavor summary: count of each status per package as JSON

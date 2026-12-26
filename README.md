@@ -102,7 +102,7 @@ ORDER BY deadline;
 
 - `check_status_history` starts on 2026-03-10. Each package's first row there is the status it had when recording began, not a change. It gets a new row only when the worst status changes, and none when a package leaves CRAN.
 - `cran_check_deadlines` starts on 2026-07-19 and `cran_maintainer_bounces` on 2026-10-02. `onset_known` says whether an episode was already open then.
-- A check flavor can report `FAILURE` as well as OK, NOTE, WARNING and ERROR. `check_status_history` ranks only those four, so a package that is OK everywhere but for a `FAILURE` is stored there as `OK`; `flavor_summary` counts the `FAILURE` when the row was written after it appeared.
+- A check flavor can report `FAILURE` as well as OK, NOTE, WARNING and ERROR. `check_status_history` ranks it between WARNING and ERROR since 26 December 2026. Earlier rows leave it out, so a package that was OK everywhere but for a `FAILURE` is stored there as `OK`; `flavor_summary` counts the `FAILURE` when the row was written after it appeared.
 - Not every package has a row for every flavor.
 - `removal_reasons` has no rows, and `package_news` covers only a small part of CRAN. For why a package was archived use [cran-archive](https://github.com/r-observatory/cran-archive); for release notes use `cran-release-text.db` from [cran-code-metrics](https://github.com/r-observatory/cran-code-metrics).
 - The manifest always says `complete: false`, because of those last two tables.

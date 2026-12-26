@@ -86,3 +86,28 @@ test_that("the Bounce flag becomes episodes that later runs extend and close", {
   expect_true("| cran_maintainer_bounces (new) | 1 |" %in% notes)
   expect_true("| cran_maintainer_bounces (closed) | 1 |" %in% notes)
 })
+
+test_that("a FAILURE ranks between WARNING and ERROR in the history and at a deadline", {
+  dir <- withr::local_tempdir()
+  fx <- .cran_fixture()
+  shown <- list(onlyFailure = c("OK", "FAILURE"), warnToo = c("FAILURE", "WARNING"),
+                errorToo = c("ERROR", "FAILURE"), noteOnly = c("NOTE", "OK"), fine = c("OK", "OK"))
+  row <- fx$check_results[1, ]
+  fx$check_results <- do.call(rbind, lapply(names(shown), function(p) {
+    r <- row[c(1, 1), ]
+    r$Package <- p
+    r$Flavor <- c("flavor-a", "flavor-b")
+    r$Status <- factor(shown[[p]], levels = levels(row$Status), ordered = TRUE)
+    r
+  }))
+  fx$package_db <- data.frame(Package = names(shown), Version = "1.0",
+                              Deadline = as.character(Sys.Date() + 14), Bounce = "no", URL = NA,
+                              BugReports = NA, stringsAsFactors = FALSE)
+  r <- .run_update(dir, fx)
+  expect_equal(r$status, 0L)
+  want <- c(errorToo = "ERROR", fine = "OK", noteOnly = "NOTE", onlyFailure = "FAILURE", warnToo = "FAILURE")
+  history <- .db_query(dir, "SELECT package, status FROM check_status_history ORDER BY package")
+  expect_equal(setNames(history$status, history$package), want)
+  deadlines <- .db_query(dir, "SELECT package, worst_status FROM cran_check_deadlines ORDER BY package")
+  expect_equal(setNames(deadlines$worst_status, deadlines$package), want)
+})
