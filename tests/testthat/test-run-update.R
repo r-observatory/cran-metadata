@@ -111,3 +111,19 @@ test_that("a FAILURE ranks between WARNING and ERROR in the history and at a dea
   deadlines <- .db_query(dir, "SELECT package, worst_status FROM cran_check_deadlines ORDER BY package")
   expect_equal(setNames(deadlines$worst_status, deadlines$package), want)
 })
+
+test_that("the table removal_reasons of earlier releases is gone after a run", {
+  dir <- withr::local_tempdir()
+  expect_equal(.run_update(dir, .cran_fixture())$status, 0L)
+  file.rename(file.path(dir, "manifest.json"), file.path(dir, "prior-manifest.json"))
+  writeLines("v20261001-060000", file.path(dir, "prior-tag.txt"))
+  con <- DBI::dbConnect(RSQLite::SQLite(), file.path(dir, "metadata.db"))
+  DBI::dbExecute(con, "CREATE TABLE IF NOT EXISTS removal_reasons (package TEXT PRIMARY KEY, reason TEXT)")
+  DBI::dbDisconnect(con)
+
+  r <- .run_update(dir, .cran_fixture())
+  expect_equal(r$status, 0L, info = paste(r$out, collapse = "\n"))
+  m <- jsonlite::fromJSON(file.path(dir, "manifest.json"), simplifyVector = FALSE)
+  expect_false("removal_reasons" %in% names(m$tables))
+  expect_false(any(grepl("removal_reasons", readLines(file.path(dir, "release_notes.md")))))
+})

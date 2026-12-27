@@ -104,8 +104,9 @@ ORDER BY deadline;
 - `cran_check_deadlines` starts on 2026-07-19 and `cran_maintainer_bounces` on 2026-10-02. `onset_known` says whether an episode was already open then.
 - A check flavor can report `FAILURE` as well as OK, NOTE, WARNING and ERROR. `check_status_history` ranks it between WARNING and ERROR since 26 December 2026. Earlier rows leave it out, so a package that was OK everywhere but for a `FAILURE` is stored there as `OK`; `flavor_summary` counts the `FAILURE` when the row was written after it appeared.
 - Not every package has a row for every flavor.
-- `removal_reasons` has no rows, and `package_news` covers only a small part of CRAN. For why a package was archived use [cran-archive](https://github.com/r-observatory/cran-archive); for release notes use `cran-release-text.db` from [cran-code-metrics](https://github.com/r-observatory/cran-code-metrics).
-- The manifest always says `complete: false`, because of those last two tables.
+- `package_news` covers only a small part of CRAN. For release notes use the table `cran_release_notes` from [cran-code-metrics](https://github.com/r-observatory/cran-code-metrics), which is also in `observatory.db`. On 27 December 2026 it had the notes on the current version of 13,499 packages, out of 15,767 on CRAN with a NEWS file. The notes on earlier versions are in its `cran-release-text.db`.
+- For why a package was archived use [cran-archive](https://github.com/r-observatory/cran-archive). The table `removal_reasons` was dropped in December 2026: of 293 releases, 12 had rows in it, six at most.
+- The manifest always says `complete: false`, because of `package_news`.
 - `archived_on` is NULL in every row, in both episode tables, here and in the `observatory.db` of [r-observatory/data](https://github.com/r-observatory/data). The day a package was archived is in the table `cran_archive` of [cran-archive](https://github.com/r-observatory/cran-archive).
 
 ## Schema
@@ -227,18 +228,9 @@ Rebuilt each run. Package URLs and bug report links.
 | `url` | TEXT | Package URL(s); an empty string when the package gives none |
 | `bug_reports` | TEXT | Bug report URL; an empty string when the package gives none |
 
-### `removal_reasons`
-
-Rebuilt each run, and empty: each run looks for an archival notice on the CRAN pages of the first 50 packages with an ERROR, and those are still on CRAN.
-
-| Column | Type | Description |
-|---|---|---|
-| `package` | TEXT | Package name (PK) |
-| `reason` | TEXT | Archival reason from CRAN page |
-
 ### `package_news`
 
-Rebuilt each run. NEWS from the GitHub mirror of CRAN, for those of the first 200 packages of CRAN's list that have one there (111 rows on 2026-12-25).
+Rebuilt each run. NEWS from the GitHub mirror of CRAN, for those of the first 200 packages of CRAN's list that have one there (111 rows on 2026-12-25). For the notes of all packages use `cran_release_notes`, see above.
 
 | Column | Type | Description |
 |---|---|---|
@@ -269,7 +261,7 @@ No dated release of this repository, and no asset of one, is deleted, except a d
 
 - To be extracted into the history asset: per-flavor check status, check timings, check issues and deadline moves.
 - Carried whole by every release: `check_status_history`, `cran_check_deadlines` and `cran_maintainer_bounces`.
-- Only in the dated releases: `cran_check_details` (the day's non-OK check output), `authors` and `packages_enrichment` as CRAN edits them between package versions, `package_news`, and `removal_reasons`.
+- Only in the dated releases: `cran_check_details` (the day's non-OK check output), `authors` and `packages_enrichment` as CRAN edits them between package versions, `package_news`, and `removal_reasons` until December 2026.
 
 ## License
 
