@@ -1,6 +1,6 @@
 #!/usr/bin/env Rscript
 # CRAN Metadata — fetch check results, authors, enrichment, check history,
-# archival reasons, and NEWS daily. Writes to SQLite (metadata.db).
+# and NEWS daily. Writes to SQLite (metadata.db).
 
 options(timeout = 120)
 
@@ -124,7 +124,6 @@ counts <- list(
   history_changes = 0L,
   authors         = 0L,
   enrichment      = 0L,
-  removal_reasons = 0L,
   package_news    = 0L
 )
 
@@ -480,75 +479,10 @@ tryCatch({
 })
 
 # =========================================================================
-# 7. Archival Reasons (sample of ERROR packages, limit 50)
+# 7. Removal Reasons (gone: hardly ever a row, and cran-archive has them)
 # =========================================================================
-cat("\n=== 7. Archival Reasons ===\n")
-tryCatch({
-  invisible(dbExecute(con, "DROP TABLE IF EXISTS removal_reasons"))
-  invisible(dbExecute(con, "
-  CREATE TABLE removal_reasons (
-    package TEXT PRIMARY KEY,
-    reason  TEXT
-  )"))
-
-  error_pkgs <- character(0)
-  if (dbExistsTable(con, "cran_check_results")) {
-    error_pkgs <- dbGetQuery(con, "
-      SELECT DISTINCT package FROM cran_check_results WHERE status = 'ERROR'
-    ")$package
-  }
-
-  if (length(error_pkgs) > 0) {
-    sample_pkgs <- head(error_pkgs, 50)
-    cat("  Checking", length(sample_pkgs), "packages with ERROR status\n")
-
-    reason_pkg  <- character(0)
-    reason_text <- character(0)
-
-    for (pkg in sample_pkgs) {
-      tryCatch({
-        url <- sprintf("https://cran.r-project.org/web/packages/%s/index.html", pkg)
-        page_lines <- readLines(url, warn = FALSE)
-        page_text <- paste(page_lines, collapse = "\n")
-
-        m <- regmatches(page_text,
-                        regexpr("Archived on [0-9]{4}-[0-9]{2}-[0-9]{2}[^.]*\\.", page_text))
-        if (length(m) > 0) {
-          reason_match <- regmatches(m[1], regexpr("as .*\\.", m[1]))
-          if (length(reason_match) > 0) {
-            reason <- sub("^as ", "", reason_match[1])
-            reason <- sub("\\.$", "", reason)
-          } else {
-            reason <- m[1]
-          }
-          reason_pkg  <- c(reason_pkg, pkg)
-          reason_text <- c(reason_text, reason)
-        }
-      }, error = function(e) NULL, warning = function(w) NULL)
-    }
-
-    if (length(reason_pkg) > 0) {
-      write_df <- data.frame(
-        package = reason_pkg,
-        reason  = reason_text,
-        stringsAsFactors = FALSE
-      )
-      write_df <- sanitize_df(write_df)
-      dbBegin(con)
-      dbWriteTable(con, "removal_reasons", write_df, append = TRUE)
-      dbCommit(con)
-      counts$removal_reasons <- nrow(write_df)
-      cat("  Found", nrow(write_df), "archival reasons\n")
-    } else {
-      cat("  No archival reasons found\n")
-    }
-  } else {
-    cat("  No ERROR packages to check\n")
-  }
-}, error = function(e) {
-  cat("  ERROR:", e$message, "\n")
-  tryCatch(dbRollback(con), error = function(e2) NULL)
-})
+# Releases up to December 2026 carry the table.
+invisible(dbExecute(con, "DROP TABLE IF EXISTS removal_reasons"))
 
 # =========================================================================
 # 8. Package NEWS (sample of 200 packages)
@@ -691,7 +625,6 @@ notes <- paste0(
   "| check_status_history (total) | ", history_total, " |\n",
   "| authors | ", counts$authors, " |\n",
   "| packages_enrichment | ", counts$enrichment, " |\n",
-  "| removal_reasons | ", counts$removal_reasons, " |\n",
   "| package_news | ", counts$package_news, " |\n",
   "| cran_check_deadlines (new) | ", counts$deadlines_new, " |\n",
   "| cran_check_deadlines (extended) | ", counts$deadlines_extended, " |\n",
@@ -717,8 +650,7 @@ cat("\n=== 10. Manifest ===\n")
 finalize_db()
 
 # complete = FALSE (honest, code-derived): most tables are a full DROP+rebuild
-# each run, but removal_reasons stores only the first 50 ERROR packages
-# (section 7) and package_news only the first 200 packages (section 8), so
+# each run, but package_news covers only the first 200 packages (section 8), so
 # metadata.db is a partial snapshot by design, not the full universe. complete
 # tracks full-not-partial; freshness is tracked separately via the manifest
 # generated_at timestamp and the db_sha256 fingerprint.
