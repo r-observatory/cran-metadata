@@ -1,6 +1,6 @@
 #!/usr/bin/env Rscript
-# CRAN Metadata — fetch check results, authors, enrichment, check history,
-# and NEWS daily. Writes to SQLite (metadata.db).
+# CRAN Metadata — fetch check results, authors, enrichment and check history
+# daily. Writes to SQLite (metadata.db).
 
 options(timeout = 120)
 
@@ -123,8 +123,7 @@ counts <- list(
   check_issues    = 0L,
   history_changes = 0L,
   authors         = 0L,
-  enrichment      = 0L,
-  package_news    = 0L
+  enrichment      = 0L
 )
 
 # =========================================================================
@@ -485,100 +484,11 @@ tryCatch({
 invisible(dbExecute(con, "DROP TABLE IF EXISTS removal_reasons"))
 
 # =========================================================================
-# 8. Package NEWS (sample of 200 packages)
+# 8. Package NEWS (gone: a sample of 200 packages; cran-code-metrics reads the
+#    notes of all packages into cran_release_notes)
 # =========================================================================
-cat("\n=== 8. Package NEWS ===\n")
-tryCatch({
-  invisible(dbExecute(con, "DROP TABLE IF EXISTS package_news"))
-  invisible(dbExecute(con, "
-  CREATE TABLE package_news (
-    id        INTEGER PRIMARY KEY AUTOINCREMENT,
-    package   TEXT NOT NULL,
-    version   TEXT NOT NULL,
-    news_text TEXT
-  )"))
-  invisible(dbExecute(con, "CREATE INDEX idx_pn_package ON package_news (package)"))
-
-  sample_pkgs <- character(0)
-  if (!is.null(pdb) && nrow(pdb) > 0) {
-    all_pkgs <- pdb$Package
-    sample_pkgs <- head(all_pkgs, 200)
-  } else if (dbExistsTable(con, "packages_enrichment")) {
-    sample_pkgs <- dbGetQuery(con, "SELECT name FROM packages_enrichment LIMIT 200")$name
-  }
-
-  if (length(sample_pkgs) > 0) {
-    cat("  Fetching NEWS for", length(sample_pkgs), "packages\n")
-
-    news_pkg     <- character(0)
-    news_version <- character(0)
-    news_text    <- character(0)
-
-    for (pkg in sample_pkgs) {
-      tryCatch({
-        urls <- c(
-          sprintf("https://raw.githubusercontent.com/cran/%s/master/NEWS.md", pkg),
-          sprintf("https://raw.githubusercontent.com/cran/%s/master/NEWS", pkg)
-        )
-        content <- NULL
-        for (url in urls) {
-          tryCatch({
-            content <- readLines(url, warn = FALSE, n = 500)
-            break
-          }, error = function(e) NULL, warning = function(w) NULL)
-        }
-
-        if (!is.null(content) && length(content) > 0) {
-          full_text <- paste(content, collapse = "\n")
-
-          pkg_version <- NA_character_
-          if (!is.null(pdb) && pkg %in% pdb$Package) {
-            pkg_version <- pdb$Version[pdb$Package == pkg][1]
-          }
-          if (is.na(pkg_version)) pkg_version <- "latest"
-
-          # Extract first version section (up to 2000 chars)
-          header_pattern <- "(^|\\n)[#= ]+.*[0-9]+\\.[0-9]+"
-          match_pos <- regexpr(header_pattern, full_text)
-          if (match_pos > 0) {
-            rest <- substring(full_text, match_pos)
-            next_header <- regexpr("\\n[#= ]+.*[0-9]+\\.[0-9]+", substring(rest, 2))
-            if (next_header > 0 && next_header < 2000) {
-              section <- substring(rest, 1, next_header)
-            } else {
-              section <- substring(rest, 1, min(nchar(rest), 2000))
-            }
-            news_pkg     <- c(news_pkg, pkg)
-            news_version <- c(news_version, pkg_version)
-            news_text    <- c(news_text, trimws(section))
-          }
-        }
-      }, error = function(e) NULL)
-    }
-
-    if (length(news_pkg) > 0) {
-      write_df <- data.frame(
-        package   = news_pkg,
-        version   = news_version,
-        news_text = news_text,
-        stringsAsFactors = FALSE
-      )
-      write_df <- sanitize_df(write_df)
-      dbBegin(con)
-      dbWriteTable(con, "package_news", write_df, append = TRUE)
-      dbCommit(con)
-      counts$package_news <- nrow(write_df)
-      cat("  Wrote", nrow(write_df), "NEWS entries\n")
-    } else {
-      cat("  No NEWS entries extracted\n")
-    }
-  } else {
-    cat("  No packages available for NEWS fetch\n")
-  }
-}, error = function(e) {
-  cat("  ERROR:", e$message, "\n")
-  tryCatch(dbRollback(con), error = function(e2) NULL)
-})
+# Releases up to January 2027 carry the table.
+invisible(dbExecute(con, "DROP TABLE IF EXISTS package_news"))
 
 # =========================================================================
 # 8b. Data Dictionary (what each table and column means, from dictionary.csv)
@@ -625,7 +535,6 @@ notes <- paste0(
   "| check_status_history (total) | ", history_total, " |\n",
   "| authors | ", counts$authors, " |\n",
   "| packages_enrichment | ", counts$enrichment, " |\n",
-  "| package_news | ", counts$package_news, " |\n",
   "| cran_check_deadlines (new) | ", counts$deadlines_new, " |\n",
   "| cran_check_deadlines (extended) | ", counts$deadlines_extended, " |\n",
   "| cran_check_deadlines (closed) | ", counts$deadlines_closed, " |\n",
@@ -649,12 +558,11 @@ cat("\n=== 10. Manifest ===\n")
 # read connection for the row counts, then hashes the exact bytes.
 finalize_db()
 
-# complete = FALSE (honest, code-derived): most tables are a full DROP+rebuild
-# each run, but package_news covers only the first 200 packages (section 8), so
-# metadata.db is a partial snapshot by design, not the full universe. complete
-# tracks full-not-partial; freshness is tracked separately via the manifest
-# generated_at timestamp and the db_sha256 fingerprint.
-core <- summary_integrity_core(db_path, complete = FALSE)
+# complete: every table read whole from CRAN got its rows in this run. A read
+# that failed leaves its table empty or as the last run had it. Freshness is
+# tracked separately, by generated_at and the db_sha256 fingerprint.
+read_whole <- c("check_results", "check_details", "check_issues", "authors", "enrichment")
+core <- summary_integrity_core(db_path, complete = all(unlist(counts[read_whole]) > 0L))
 core$state_tables <- state_table_counts(core$tables)
 core$cold_start <- cold_start
 shrunk <- if (cold_start) character(0) else state_tables_shrunk(core$state_tables, prior_manifest)

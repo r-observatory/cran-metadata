@@ -127,3 +127,35 @@ test_that("the table removal_reasons of earlier releases is gone after a run", {
   expect_false("removal_reasons" %in% names(m$tables))
   expect_false(any(grepl("removal_reasons", readLines(file.path(dir, "release_notes.md")))))
 })
+
+test_that("the table package_news of earlier releases is gone after a run", {
+  dir <- withr::local_tempdir()
+  expect_equal(.run_update(dir, .cran_fixture())$status, 0L)
+  file.rename(file.path(dir, "manifest.json"), file.path(dir, "prior-manifest.json"))
+  writeLines("v20261001-060000", file.path(dir, "prior-tag.txt"))
+  con <- DBI::dbConnect(RSQLite::SQLite(), file.path(dir, "metadata.db"))
+  DBI::dbExecute(con, "DROP TABLE IF EXISTS package_news")
+  DBI::dbExecute(con, "CREATE TABLE package_news (id INTEGER PRIMARY KEY, package TEXT, version TEXT, news_text TEXT)")
+  DBI::dbExecute(con, "INSERT INTO package_news VALUES (1, 'pkgA', '1.0', '# pkgA 1.0')")
+  DBI::dbDisconnect(con)
+  r <- .run_update(dir, .cran_fixture())
+  expect_equal(r$status, 0L, info = paste(r$out, collapse = "\n"))
+  m <- jsonlite::fromJSON(file.path(dir, "manifest.json"), simplifyVector = FALSE)
+  expect_false("package_news" %in% names(m$tables))
+  expect_false(any(grepl("package_news|NEWS", c(r$out, readLines(file.path(dir, "release_notes.md"))))))
+})
+
+test_that("the manifest says complete only when every table read from CRAN has rows", {
+  complete <- function(fx) {
+    dir <- withr::local_tempdir()
+    r <- .run_update(dir, fx)
+    expect_equal(r$status, 0L, info = paste(r$out, collapse = "\n"))
+    jsonlite::fromJSON(file.path(dir, "manifest.json"))$complete
+  }
+  expect_true(complete(.cran_fixture()))
+  for (part in c("check_details", "check_issues", "authors", "package_db")) {
+    fx <- .cran_fixture()
+    fx[part] <- list(NULL)
+    expect_false(complete(fx), info = part)
+  }
+})
